@@ -1,0 +1,5 @@
+.env
+/static/uploads/*.jpeg
+app_old.py
+/templates/index_old.html
+/templates/result_old.html

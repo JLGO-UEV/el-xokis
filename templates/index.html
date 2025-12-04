@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>El Xokis - Titanic Cam</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        :root {
+            --bg-dark: #0a0a0a;
+            --twitch-purple: #9146ff;
+            --neon-green: #00f0b4;
+            --danger: #ff4444;
+            --text-gray: #efeff1;
+            --chat-bg: #18181b;
+        }
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-gray);
+            font-family: 'Segoe UI', sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* HEADER */
+        header {
+            background: #000;
+            padding: 1rem;
+            border-bottom: 2px solid var(--twitch-purple);
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+        .avatar {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 2px solid var(--neon-green);
+            object-fit: cover;
+        }
+        .header-info h1 { margin: 0; font-size: 1.1rem; text-transform: uppercase; }
+
+        /* CHAT */
+        #chat-container {
+            flex: 1;
+            padding: 1rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .message {
+            max-width: 85%;
+            padding: 0.8rem 1rem;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            line-height: 1.4;
+        }
+        .message.bot { align-self: flex-start; background: var(--chat-bg); border-left: 3px solid var(--twitch-purple); }
+        .message.user { align-self: flex-end; background: var(--twitch-purple); color: white; }
+        .xokis-label { display: block; font-size: 0.7rem; color: var(--twitch-purple); font-weight: bold; margin-bottom: 4px; }
+
+        /* SPINNER CHAT (Puntos suspensivos) */
+        .typing-indicator span {
+            display: inline-block;
+            width: 6px;
+            height: 6px;
+            background-color: #aaa;
+            border-radius: 50%;
+            animation: typing 1.4s infinite ease-in-out both;
+            margin: 0 2px;
+        }
+        .typing-indicator span:nth-child(1) { animation-delay: -0.32s; }
+        .typing-indicator span:nth-child(2) { animation-delay: -0.16s; }
+        @keyframes typing {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* FOOTER INPUT */
+        footer { padding: 1rem; background: #121212; display: flex; gap: 10px; }
+        input[type="text"] { flex: 1; padding: 1rem; background: #2a2a2d; border: 1px solid #444; color: white; border-radius: 5px; outline: none; }
+        button.send-btn { background: var(--twitch-purple); color: white; border: none; padding: 0 1.5rem; border-radius: 5px; cursor: pointer; font-weight: bold; }
+
+        /* CAMERA PANEL (Overlay) */
+        #camera-panel {
+            display: none;
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            z-index: 100;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+        
+        .cam-frame {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            /* Quitamos altura fija para que se ajuste, pero mantenemos estructura */
+            min-height: 300px; 
+            border: 4px solid var(--neon-green);
+            border-radius: 8px;
+            background: #000;
+            box-shadow: 0 0 30px rgba(0, 240, 180, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        
+        video { width: 100%; display: block; transform: scaleX(-1); }
+        canvas { display: none; }
+
+        /* ESTILO PARA EL SPINNER DEL XOKAS */
+        #xokas-spinner {
+            display: none; /* Oculto por defecto */
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            border: 4px solid var(--twitch-purple);
+            object-fit: cover;
+            animation: spin-xokas 2s infinite linear;
+        }
+
+        @keyframes spin-xokas {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        .cam-controls { margin-top: 1.5rem; display: flex; gap: 1rem; }
+        
+        .btn-cam {
+            padding: 1rem 2rem;
+            border: none;
+            border-radius: 50px;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: transform 0.1s;
+        }
+        .btn-snap { background: var(--neon-green); color: black; }
+        .btn-cancel { background: transparent; border: 2px solid #555; color: #aaa; }
+        
+        .btn-cam:active { transform: scale(0.95); }
+
+        .loading-text { display: none; margin-top: 1rem; color: var(--neon-green); font-family: monospace; text-align: center; font-size: 1.2rem; }
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <img src="https://fotografias-neox.atresmedia.com/clipping/cmsimages02/2021/07/08/EAC707BC-19B6-44D2-98E8-43CC85B63ADE/98.jpg" class="avatar">
+        <div class="header-info">
+            <h1>El Xokis</h1>
+            <span style="color:var(--neon-green); font-size:0.7rem;">● LIVE</span>
+        </div>
+    </header>
+
+    <div id="chat-container">
+        <div class="message bot">
+            <span class="xokis-label">EL XOKIS</span>
+            Escúchame, deja de esconderte. Si quieres saber si sobrevives, dímelo y enchufamos la cámara. No seas tímido.
+        </div>
+    </div>
+
+    <footer id="chat-footer">
+        <input type="text" id="user-input" placeholder="Escribe algo (Ej: 'Quiero usar la cámara')..." autocomplete="off">
+        <button class="send-btn" onclick="sendMessage()">Enviar</button>
+    </footer>
+
+    <!-- PANTALLA DE CÁMARA -->
+    <div id="camera-panel">
+        <h2 id="cam-title" style="color:white; text-transform:uppercase; margin-bottom:1rem;">Enchufa esa cara</h2>
+        
+        <div class="cam-frame">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+            <!-- Imagen del Xokas que girará -->
+            <img id="xokas-spinner" src="https://fotografias-neox.atresmedia.com/clipping/cmsimages02/2021/07/08/EAC707BC-19B6-44D2-98E8-43CC85B63ADE/98.jpg" alt="Cargando...">
+        </div>
+
+        <div class="cam-controls" id="cam-buttons">
+            <button class="btn-cam btn-cancel" onclick="closeCameraFull()">Cancelar</button>
+            <button class="btn-cam btn-snap" onclick="takePhoto()">📸 FOTÓN</button>
+        </div>
+        
+        <div class="loading-text" id="loader">
+            ANALIZANDO TU FACE... <br>
+            <span style="font-size:0.8rem; color:#aaa;">Calculando coeficiente de supervivencia...</span>
+        </div>
+
+        <form id="photo-form" action="/predict" method="post">
+            <input type="hidden" name="img_base64" id="img_hidden">
+        </form>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById('chat-container');
+        const userInput = document.getElementById('user-input');
+        
+        // Elementos de Cámara
+        const cameraPanel = document.getElementById('camera-panel');
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const imgHidden = document.getElementById('img_hidden');
+        const xokasSpinner = document.getElementById('xokas-spinner');
+        const loaderText = document.getElementById('loader');
+        const camButtons = document.getElementById('cam-buttons');
+        const camTitle = document.getElementById('cam-title');
+
+        let stream = null;
+
+        userInput.addEventListener("keypress", (e) => { if(e.key==="Enter") sendMessage(); });
+
+        async function sendMessage() {
+            const text = userInput.value;
+            if (!text) return;
+            addMessage(text, 'user');
+            userInput.value = '';
+
+            // 1. Mostrar spinner de carga en el chat
+            const loadingId = showChatLoading();
+
+            try {
+                const res = await fetch('/chat', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ message: text })
+                });
+                const data = await res.json();
+                
+                // 2. Quitar spinner y mostrar respuesta
+                removeChatLoading(loadingId);
+                addMessage(data.response, 'bot');
+                
+                if (data.mode === 'camera') openCamera();
+                
+            } catch (e) { 
+                console.error(e);
+                removeChatLoading(loadingId);
+                addMessage("Se ha caído el servidor, tío. Vaya tela.", 'bot');
+            }
+        }
+
+        function addMessage(text, sender) {
+            const div = document.createElement('div');
+            div.className = `message ${sender}`;
+            div.innerHTML = sender === 'bot' ? `<span class="xokis-label">EL XOKIS</span>${text}` : text;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        // Función para mostrar "Escribiendo..."
+        function showChatLoading() {
+            const id = 'loader-' + Date.now();
+            const div = document.createElement('div');
+            div.id = id;
+            div.className = 'message bot';
+            div.innerHTML = `
+                <span class="xokis-label">EL XOKIS</span>
+                <div class="typing-indicator"><span></span><span></span><span></span></div>
+            `;
+            chatContainer.appendChild(div);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+            return id;
+        }
+
+        function removeChatLoading(id) {
+            const el = document.getElementById(id);
+            if (el) el.remove();
+        }
+
+        // --- LÓGICA DE CÁMARA ---
+        async function openCamera() {
+            // Resetear UI de la cámara por si acaso
+            video.style.display = 'block';
+            xokasSpinner.style.display = 'none';
+            loaderText.style.display = 'none';
+            camButtons.style.display = 'flex';
+            camTitle.innerText = "Enchufa esa cara";
+            
+            cameraPanel.style.display = 'flex';
+            
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
+                video.srcObject = stream;
+            } catch (err) {
+                alert("¡Eh! Activa la cámara o no podemos jugar.");
+                closeCameraFull();
+            }
+        }
+
+        // Detiene el hardware (luz verde) pero no cierra el panel
+        function stopStreamTracks() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+        }
+
+        // Cierra todo (botón Cancelar)
+        function closeCameraFull() {
+            stopStreamTracks();
+            cameraPanel.style.display = 'none';
+        }
+
+        function takePhoto() {
+            // 1. Capturar imagen en Canvas
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            
+            // Espejo
+            ctx.translate(canvas.width, 0);
+            ctx.scale(-1, 1);
+            ctx.drawImage(video, 0, 0);
+            
+            // 2. Guardar Base64
+            const dataURL = canvas.toDataURL('image/jpeg', 0.8);
+            imgHidden.value = dataURL;
+
+            // 3. APAGAR CÁMARA Y UI
+            stopStreamTracks(); // Apaga la luz de la webcam inmediatamente
+            video.style.display = 'none'; // Oculta el video
+            camButtons.style.display = 'none'; // Oculta botones
+            camTitle.innerText = "PROCESANDO..."; // Cambia título
+
+            // 4. MOSTRAR SPINNER DEL XOKAS Y TEXTO
+            xokasSpinner.style.display = 'block';
+            loaderText.style.display = 'block';
+
+            // 5. Enviar formulario (esto tardará unos segundos por el LLM)
+            // El usuario verá al Xokas girando mientras tanto.
+            document.getElementById('photo-form').submit();
+        }
+    </script>
+</body>
+</html>
